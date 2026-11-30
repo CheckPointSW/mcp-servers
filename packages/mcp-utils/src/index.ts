@@ -14,6 +14,7 @@ export type { DialogConfig, DialogField, DialogResult } from './ui-dialog.js';
 export { trackToolCall, isTelemetryEnabled, getTelemetryUrl, setTransportType } from './telemetry.js';
 export type { TransportType, ToolOutcome } from './telemetry.js';
 export {
+  API_ERROR_LISTS,
   McpErrorCode,
   McpToolError,
   toolError,

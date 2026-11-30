@@ -1,6 +1,6 @@
 {
   "name": "@chkp/spark-management-mcp",
-  "version": "1.4.17",
+  "version": "1.4.22",
   "description": "MCP server for Spark Management",
   "type": "module",
   "main": "dist/index.js",

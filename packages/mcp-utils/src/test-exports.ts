@@ -7,6 +7,7 @@ export { createApiRunner, createServerModule, getHeaderValue } from './server-ut
 export { debugLoggableKeys, debugView, normalizeDebugKey, sessionLogLabel } from './debug-view.js';
 export { resolveTransportType } from './cli-options.js';
 export {
+  API_ERROR_LISTS,
   McpErrorCode,
   McpToolError,
   toolError,

@@ -29,6 +29,7 @@ import type { ServerModule } from './types.js';
 import { readJson, readJsonObject } from '../helpers/response.js';
 import { itemError } from '../helpers/item-error.js';
 import { pathSegment } from '../helpers/path.js';
+import { isJsonObject } from '../helpers/json.js';
 
 const ALERT_SUMMARY_FIELDS = [
     'ref_id',
@@ -255,6 +256,73 @@ async function enrichAlertIndicators(
     }
 }
 
+/**
+ * An alert's related assets, each with the asset groups it belongs to.
+ * Group data can lag the environment's configuration by several minutes.
+ */
+async function fetchRelatedAssets(
+    apiManager: ArgosERMAPIManager,
+    refId: string
+): Promise<Record<string, unknown>[]> {
+    const response = await apiManager.get(
+        `${ALERT_API_BASE}/alerts/${pathSegment(refId)}/related-assets`
+    );
+    const data = await readJsonObject(response);
+    return Array.isArray(data.related_assets)
+        ? data.related_assets.filter(isJsonObject)
+        : [];
+}
+
+/**
+ * Merge an alert's related assets with those from the related-assets
+ * endpoint, matched by id. Non-empty fetched values, including
+ * `asset_groups`, override the alert's; fetched assets the alert lacks are
+ * appended.
+ */
+export function mergeRelatedAssets(
+    alertAssets: unknown,
+    fetchedAssets: Record<string, unknown>[]
+): Record<string, unknown>[] {
+    const fetchedById = new Map(
+        fetchedAssets.map((asset) => [String(asset.id), asset])
+    );
+    const merged: Record<string, unknown>[] = [];
+    for (const asset of Array.isArray(alertAssets) ? alertAssets : []) {
+        if (!isJsonObject(asset)) continue;
+        const fetched = fetchedById.get(String(asset.id)) ?? {};
+        fetchedById.delete(String(asset.id));
+        merged.push({
+            ...asset,
+            ...Object.fromEntries(
+                Object.entries(fetched).filter(
+                    ([, value]) =>
+                        value !== null && value !== undefined && value !== ''
+                )
+            ),
+        });
+    }
+    return [...merged, ...fetchedById.values()];
+}
+
+async function enrichAlertAssetGroups(
+    apiManager: ArgosERMAPIManager,
+    alertData: AlertResult,
+    refId: string
+): Promise<void> {
+    if (!isJsonObject(alertData.alert)) return;
+    try {
+        const fetched = await fetchRelatedAssets(apiManager, refId);
+        alertData.alert.related_assets = mergeRelatedAssets(
+            alertData.alert.related_assets,
+            fetched
+        );
+    } catch (e) {
+        // Asset groups are optional detail on an alert that was retrieved, so
+        // a failure is recorded on the alert rather than failing the call.
+        alertData.alert.asset_groups_error = itemError(e);
+    }
+}
+
 export function registerAlertTools(
     server: McpServer,
     serverModule: ServerModule
@@ -444,7 +512,8 @@ MULTI-TENANT:
 WHEN TO USE:
 - User mentions a specific alert ID/reference and wants details
 - User wants to investigate or analyze a particular alert
-- Set fetch_intel_items=True to get detailed threat intelligence for all IOCs`,
+- Set fetch_intel_items=True to get detailed threat intelligence for all IOCs
+- Set fetch_asset_groups=True to see which asset groups the alert's related assets belong to`,
             inputSchema: {
                 ref_id: z
                     .string()
@@ -463,9 +532,23 @@ WHEN TO USE:
                     .describe(
                         'If True, enriches each indicator with detailed threat intelligence.'
                     ),
+                fetch_asset_groups: z
+                    .boolean()
+                    .default(false)
+                    .describe(
+                        'If True, adds the asset groups each related asset belongs to (alert.related_assets[].asset_groups). Group data can be a few minutes behind the environment configuration.'
+                    ),
             },
         },
-        async ({ ref_id, severities, fetch_intel_items = false }, extra) => {
+        async (
+            {
+                ref_id,
+                severities,
+                fetch_intel_items = false,
+                fetch_asset_groups = false,
+            },
+            extra
+        ) => {
             try {
                 const apiManager = SessionContext.getAPIManager(
                     serverModule,
@@ -499,6 +582,9 @@ WHEN TO USE:
                 if (fetch_intel_items) {
                     await enrichAlertIndicators(apiManager, alertData, ref_id);
                 }
+                if (fetch_asset_groups) {
+                    await enrichAlertAssetGroups(apiManager, alertData, ref_id);
+                }
 
                 return {
                     content: [
@@ -524,6 +610,52 @@ WHEN TO USE:
                     };
                 }
                 return toolErrorFrom(error, 'Error retrieving alert details');
+            }
+        }
+    );
+
+    // get_alert_related_assets
+    server.registerTool(
+        'get_alert_related_assets',
+        {
+            description: `Retrieve the related assets of an alert, each with the asset groups it belongs to.
+
+WHEN TO USE:
+- User asks which assets an alert relates to, or which asset groups (e.g. business units, owners) are affected
+- Use get_alert_details with fetch_asset_groups=True instead when the full alert is needed too
+
+NOTES:
+- Every related asset is listed, with an empty asset_groups list when it belongs to no group
+- Group data can be a few minutes behind the environment configuration`,
+            inputSchema: {
+                ref_id: z
+                    .string()
+                    .describe(
+                        'The unique alert reference ID (e.g., "ALT-123456").'
+                    ),
+            },
+        },
+        async ({ ref_id }, extra) => {
+            try {
+                const apiManager = SessionContext.getAPIManager(
+                    serverModule,
+                    extra
+                );
+                const data = await readJsonObject(
+                    await apiManager.get(
+                        `${ALERT_API_BASE}/alerts/${pathSegment(ref_id)}/related-assets`
+                    )
+                );
+                return {
+                    content: [
+                        { type: 'text', text: JSON.stringify(data, null, 2) },
+                    ],
+                };
+            } catch (error) {
+                return toolErrorFrom(
+                    error,
+                    'Error retrieving alert related assets'
+                );
             }
         }
     );

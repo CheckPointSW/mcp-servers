@@ -1,7 +1,7 @@
 // API client implementation for Check Point MCP servers
 import axios from 'axios';
 import https from 'https';
-import { classifyError, classifyHttpStatus, debugLoggableKeys, debugView, errorForLog, McpErrorCode, McpToolError, SessionContext } from '@chkp/mcp-utils';
+import { API_ERROR_LISTS, classifyError, classifyHttpStatus, debugLoggableKeys, debugView, errorForLog, McpErrorCode, McpToolError, SessionContext } from '@chkp/mcp-utils';
 
 /**
  * Management API request parameters whose values debug output may print.
@@ -52,6 +52,34 @@ export function describeResponseBody(body: unknown): string {
     }
   }
   return String(body ?? 'no details provided');
+}
+
+const MAX_API_ERROR_ITEMS = 10;
+
+/**
+ * The part of an error response body a caller acts on: the API's own error
+ * `code` and the warnings/errors that its `message` only counts. Each list keeps
+ * only its items' non-empty string `message`, capped, so a long body can't flood
+ * the result; a list left empty is dropped.
+ * `message` itself is left out: it is already in the error's text.
+ */
+export function pickApiErrorBody(body: unknown): Record<string, unknown> | undefined {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
+  const record = body as Record<string, unknown>;
+  const picked: Record<string, unknown> = {};
+  if (typeof record.code === 'string') picked.code = record.code;
+  for (const key of API_ERROR_LISTS) {
+    const items = record[key];
+    if (!Array.isArray(items)) continue;
+    const messages = items
+      .map((item) => (typeof item === 'string' ? item : (item as { message?: unknown } | null)?.message))
+      .filter((message): message is string => typeof message === 'string' && message.trim() !== '');
+    if (messages.length === 0) continue;
+    const kept = messages.slice(0, MAX_API_ERROR_ITEMS).map((message) => ({ message }));
+    if (messages.length > MAX_API_ERROR_ITEMS) kept.push({ message: `+${messages.length - MAX_API_ERROR_ITEMS} more` });
+    picked[key] = kept;
+  }
+  return Object.keys(picked).length ? picked : undefined;
 }
 
 /**
@@ -563,7 +591,7 @@ export abstract class APIClientBase {
         throw new McpToolError(
           code,
           `API request failed: ${status} - ${describeResponseBody(error.response.data)}`,
-          { upstreamStatus: status, retryable }
+          { upstreamStatus: status, retryable, apiError: pickApiErrorBody(error.response.data) }
         );
       }
       if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {

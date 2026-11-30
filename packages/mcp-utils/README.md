@@ -98,7 +98,7 @@ Add `@chkp/mcp-utils` to your package.json:
 
 By default, servers launched with `launchMCPServer` use **stdio** transport, which is the standard mode for MCP clients like Claude Desktop and Cursor. For hosted or multi-user deployments, an **HTTP transport** (MCP Streamable HTTP) is also available.
 
-> **Security notice before you continue:** The HTTP server has no built-in authentication and no TLS. Any client that can reach the port can establish a session, and credentials travel in cleartext. Only use HTTP transport behind an authenticated reverse proxy (nginx, Caddy, a cloud load balancer) that terminates TLS and enforces authentication. If you are running the server on the same machine as your MCP client, use the default stdio transport — it has none of these concerns.
+> **Security notice before you continue:** The HTTP server has no built-in authentication and no TLS. Any client that can reach the port can establish a session, and credentials travel in cleartext. A session that sends no credentials of its own runs with the credentials the server was started with. Only use HTTP transport behind an authenticated reverse proxy (nginx, Caddy, a cloud load balancer) that terminates TLS and enforces authentication, and make sure the server's port can be reached only through that proxy. By default the server listens on all network interfaces; set `MCP_TRANSPORT_HOST=127.0.0.1` when the proxy runs on the same host. If you are running the server on the same machine as your MCP client, use the default stdio transport — it has none of these concerns.
 
 ### Starting the server in HTTP mode
 
@@ -112,6 +112,30 @@ The server exposes:
 - `POST/GET/DELETE /mcp` — MCP protocol endpoint (stateless requests use POST only)
 - `GET /health` — server status (active session count, version)
 
+### Network exposure and browser requests
+
+- `--transport-host` / `MCP_TRANSPORT_HOST` sets the address the server
+  listens on, for example `127.0.0.1` to accept only local connections. By
+  default it listens on all network interfaces, as hosted deployments need.
+- Requests to `/mcp` that carry an `Origin` header are refused with HTTP `403`
+  unless the origin is a loopback one (`localhost`, `127.0.0.1`, `[::1]`, any
+  port) or is listed in `--allowed-origins` / `MCP_ALLOWED_ORIGINS`
+  (comma-separated origins: scheme, host and optional port, e.g.
+  `https://app.example.com`; an entry with a path, credentials, query or
+  fragment fails startup; `*` on its own allows any origin).
+  This stops DNS rebinding, where a web page re-points its own domain at this
+  server and drives it from a visitor's browser. MCP clients that are not
+  browsers (desktop apps, agents, gateways) send no `Origin` and are not
+  affected.
+- `--allowed-hosts` / `MCP_ALLOWED_HOSTS` (comma-separated host names without a
+  port, e.g. `mcp.example.com`) additionally refuses `/mcp` requests whose
+  `Host` header names any other host. Loopback names stay allowed. Behind a
+  reverse proxy, list the `Host` the proxy forwards. Unset or `*` on its own:
+  any `Host`. `*` combined with other entries fails startup.
+- `/health` is not checked, so health probes keep working.
+- If the server cannot listen (port in use, address not available), the launch
+  fails instead of reporting a successful start.
+
 HTTP request bodies are limited to **4 MiB** by default. Set
 `MCP_MAX_HTTP_BODY_BYTES` to a positive integer to change the limit (for example,
 `8388608` for 8 MiB). Requests exceeding it receive HTTP `413`, including requests
@@ -121,6 +145,27 @@ An empty value uses the default; other invalid values fail HTTP startup. To let
 clients receive the rejection while uploading, the server discards up to four
 times the body limit (at most 32 MiB) or waits at most one second before closing
 the rejected connection.
+
+Clients that never end their sessions (for example the Infinity Portal MCP
+Gateway, which opens a new session per request and never sends `DELETE`) do not
+make sessions pile up:
+
+- A session with no request for `MCP_SESSION_IDLE_TIMEOUT_MS` milliseconds
+  (default `900000`, 15 minutes) is closed and everything it held is freed. A
+  session is never closed while a request to it is still uploading or being
+  answered, its SSE stream is open, or one of its handlers is still running
+  (even if the client has disconnected). `0` disables idle expiry.
+- At most `MCP_MAX_SESSIONS` sessions (default `1000`) are kept. To admit a new
+  session at the limit, the least recently active session with nothing in
+  flight is closed, but only once the `initialize` has been accepted, so a
+  rejected one closes nothing; a request to that session made meanwhile waits
+  for the outcome. If every session is busy, the `initialize` is
+  refused with HTTP `503` (`Retry-After: 1`). `0` removes the limit.
+
+A request carrying an unknown or closed `Mcp-Session-Id` gets HTTP `404`, which
+tells MCP clients to initialize again; a request that needs a session but sends
+no ID gets `400`. An empty value uses the default; other invalid values fail
+HTTP startup.
 
 For both stdio and HTTP, request parameters are checked before tool-schema
 validation: arrays and objects may contain at most **10,000** items/properties,
@@ -255,6 +300,34 @@ caller, not which subsystem produced it. An error result looks like this:
   }
 }
 ```
+
+When the upstream API explains its refusal, an `McpToolError` thrown with
+`apiError` (the infra client fills it from the response body) adds `api_error`,
+and `toolErrorFrom` names its warnings and errors in the text, since many agents
+read only the text:
+
+```json
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "VALIDATION_ERROR: API request failed: 400 - Validation failed with 1 warning (warnings: Source and Destination columns are ANY, ...)" }],
+  "structuredContent": {
+    "error_code": "VALIDATION_ERROR",
+    "error_message": "API request failed: 400 - Validation failed with 1 warning",
+    "upstream_status": 400,
+    "retryable": false,
+    "api_error": {
+      "code": "err_validation_failed",
+      "warnings": [{ "message": "Source and Destination columns are ANY, ..." }]
+    }
+  }
+}
+```
+
+Each of `warnings`, `errors` and `blocking-errors` keeps only its items'
+`message`, at most 10 of them plus a `"+N more"` item. `retryable` says whether
+the same request can succeed; a caller deciding whether to retry with an
+override (such as `ignore-warnings`) should look at whether `errors` and
+`blocking-errors` are empty, not at `retryable`.
 
 ### Spotting unflagged failures
 

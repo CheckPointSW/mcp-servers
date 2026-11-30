@@ -74,6 +74,12 @@ export interface McpToolErrorOptions {
    * request body.
    */
   cause?: unknown;
+  /**
+   * The upstream's own account of the failure — its error code and the
+   * warnings/errors it reported — returned to the client as `api_error`. Keep it
+   * to fields picked from a response body; never a raw error or request.
+   */
+  apiError?: Record<string, unknown>;
 }
 
 /**
@@ -87,6 +93,7 @@ export class McpToolError extends Error {
   readonly code: McpErrorCode;
   readonly upstreamStatus?: number;
   readonly retryable: boolean;
+  readonly apiError?: Record<string, unknown>;
 
   constructor(code: McpErrorCode, message: string, options: McpToolErrorOptions = {}) {
     super(message);
@@ -94,6 +101,7 @@ export class McpToolError extends Error {
     this.code = code;
     this.upstreamStatus = options.upstreamStatus;
     this.retryable = options.retryable ?? RETRYABLE_CODES.has(code);
+    this.apiError = options.apiError;
     if (options.cause !== undefined) {
       // Assigned rather than passed to super() so this compiles under es2020.
       (this as { cause?: unknown }).cause = options.cause;
@@ -315,6 +323,7 @@ function classify(error: unknown, depth: number): McpErrorPayload {
       error_message: error.message,
       ...(error.upstreamStatus !== undefined ? { upstream_status: error.upstreamStatus } : {}),
       retryable: error.retryable,
+      ...(error.apiError ? { api_error: error.apiError } : {}),
     };
   }
 
@@ -447,10 +456,30 @@ export function toolErrorFrom(error: unknown, context?: string): McpErrorResult 
   const payload = classifyError(error);
   const message = context ? `${context}: ${payload.error_message}` : payload.error_message;
   return {
-    content: [{ type: 'text', text: `${payload.error_code}: ${message}` }],
+    content: [{ type: 'text', text: `${payload.error_code}: ${message}${describeApiError(payload.api_error)}` }],
     isError: true,
     structuredContent: { ...payload, error_message: message },
   };
+}
+
+/** The lists in an upstream error body that `api_error` carries, each of `{ message }` items. */
+export const API_ERROR_LISTS = ['warnings', 'errors', 'blocking-errors'] as const;
+
+/**
+ * The upstream's warnings and errors as a suffix for the error text. Agents
+ * read only the text, and `error_message` counts these ("failed with 1
+ * warning") without saying what they are.
+ */
+function describeApiError(apiError: unknown): string {
+  if (!apiError || typeof apiError !== 'object') return '';
+  const record = apiError as Record<string, unknown>;
+  const parts = API_ERROR_LISTS.flatMap((key) => {
+    const items = record[key];
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const messages = items.map((item) => (item && typeof item === 'object' ? (item as { message?: unknown }).message : item));
+    return [`${key}: ${messages.filter((m) => typeof m === 'string' && m).join('; ')}`];
+  });
+  return parts.length ? ` (${parts.join(' | ')})` : '';
 }
 
 /**
