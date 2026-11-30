@@ -24,6 +24,7 @@ Here's a summary of the available tools and what they do:
 - \`get_alert_metadata\`: Use this tool FIRST to discover available alert types and categories before filtering alerts.
 - \`get_alerts\`: Search and filter security alerts by date, severity, status, and type.
 - \`get_alert_details\`: Retrieve a specific alert by its reference ID with optional intelligence enrichment.
+- \`get_alert_related_assets\`: List an alert's related assets and the asset groups each belongs to.
 
 **Assets & Attack Surface**
 - \`get_assets\`: Get asset inventory filtered by type, status, and creation date. Use fetch_technologies=True for tech stack.

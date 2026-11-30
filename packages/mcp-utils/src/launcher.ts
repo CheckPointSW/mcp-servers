@@ -13,6 +13,8 @@ import { sessionLogLabel } from './debug-view.js';
 import { classifyError, errorForLog } from './errors.js';
 import { maxHttpBodyBytes, readHttpBody } from './http-body.js';
 import { SessionContext } from './session-context.js';
+import { checkRequestOrigin, HttpOriginPolicy, httpOriginPolicy } from './http-origin-guard.js';
+import { maxHttpSessions, SessionActivity, sessionIdleTimeoutMs, sweepIntervalMs, trackRequestHandlers } from './session-expiry.js';
 
 export interface CliOption {
   flag: string;
@@ -176,6 +178,10 @@ export async function launchMCPServer(
   const transportPortDefault = process.env.MCP_TRANSPORT_PORT || '3000';
   program.option('--transport-port <number>', 'Port for network transports (e.g., HTTP)', transportPortDefault);
 
+  program.option('--transport-host <address>', 'Address the HTTP transport listens on (default: all interfaces)', process.env.MCP_TRANSPORT_HOST);
+  program.option('--allowed-origins <list>', 'Comma-separated browser origins allowed besides loopback ones, or * for any (HTTP transport)', process.env.MCP_ALLOWED_ORIGINS);
+  program.option('--allowed-hosts <list>', 'Comma-separated host names the HTTP endpoint answers to, or * for any (default: any)', process.env.MCP_ALLOWED_HOSTS);
+
   const debugDefault = process.env.DEBUG === 'true' || false;
   program.option('--debug', 'Enable debug mode', debugDefault);
 
@@ -240,7 +246,10 @@ export async function launchMCPServer(
 
     // Launch Streamable server
     setTransportType('http');
-    await launchHTTPServer(config, serverModule, transportPort);
+    await launchHTTPServer(config, serverModule, transportPort, {
+      host: options.transportHost || undefined,
+      originPolicy: httpOriginPolicy(options.allowedOrigins, options.allowedHosts),
+    });
   } else {
     // Start stdio server
     setTransportType('stdio');
@@ -279,7 +288,8 @@ export async function launchMCPServer(
 async function launchHTTPServer(
   config: ServerConfig,
   serverModule: ServerModule,
-  port: number
+  port: number,
+  network: { host?: string; originPolicy: HttpOriginPolicy }
 ): Promise<void> {
   const bodyLimit = maxHttpBodyBytes();
 
@@ -300,11 +310,105 @@ async function launchHTTPServer(
 
   // Map to store per-session server instances (if using server factory)
   const serverInstances: Record<string, any> = {};
+
+  // Clients such as the Infinity Portal MCP Gateway open a session per request
+  // and never DELETE it, so sessions are closed once idle and capped in number.
+  // Closing the transport runs its onclose, which frees everything the session holds.
+  const idleTimeoutMs = sessionIdleTimeoutMs();
+  const maxSessions = maxHttpSessions();
+  const activity = new SessionActivity<string>();
+
+  const closeSession = (sid: string, reason: string) => {
+    const transport = transports[sid];
+    if (!transport) {
+      activity.forget(sid);
+      return;
+    }
+    if (SettingsManager.globalDebugState) {
+      console.error(`[launchHTTPServer] Closing ${reason} session:`, sessionLogLabel(sid));
+    }
+    transport.close().catch((error: unknown) => {
+      console.error(`Error closing ${reason} session: ${errorForLog(error)}`);
+    });
+  };
+
+  // Admission at the session limit. An initialize that needs room claims idle
+  // sessions to close, but they are closed only once the SDK has accepted the
+  // initialize, so a rejected one (406, 415, bad JSON) costs no one a session.
+  // Requests to a claimed session wait until the admission settles, so a
+  // claimed session stays idle and can always be closed. Claimed sessions are
+  // skipped by other admissions, so concurrent initializes cannot count on the
+  // same room.
+  interface Reservation { victims: string[]; settle: () => void }
+  let pendingSessions = 0;
+  const claimed = new Map<string, Promise<void>>();
+
+  // Sessions there will be once every pending admission has been accepted.
+  const projectedSessions = () => Object.keys(transports).length + pendingSessions - claimed.size;
+
+  /** Claim room for a new session; null means every session is busy. */
+  const reserveSessionSlot = (): Reservation | null => {
+    if (maxSessions === 0) return { victims: [], settle: () => {} };
+    const needed = projectedSessions() + 1 - maxSessions;
+    const victims = activity.leastRecentlyActive(needed, new Set(claimed.keys()));
+    if (victims.length < Math.max(needed, 0)) return null;
+    let settled!: () => void;
+    const admission = new Promise<void>((resolve) => { settled = resolve; });
+    victims.forEach((sid) => claimed.set(sid, admission));
+    pendingSessions++;
+    return {
+      victims,
+      settle: () => {
+        victims.forEach((sid) => { if (claimed.get(sid) === admission) claimed.delete(sid); });
+        pendingSessions--;
+        settled();
+      },
+    };
+  };
+
+  /** The initialize was accepted: close the sessions it claimed. */
+  const admitSession = (reservation: Reservation) => {
+    reservation.settle();
+    for (const sid of reservation.victims) {
+      closeSession(sid, 'least recently active');
+    }
+  };
+
+  /** Hold a request to a claimed session until the admission that claimed it settles. */
+  const waitUntilUnclaimed = async (sid: string) => {
+    while (claimed.has(sid)) await claimed.get(sid);
+  };
+
+  const sendJsonRpcError = (res: http.ServerResponse, status: number, message: string) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }));
+  };
+
+  // Per the MCP spec, 404 tells the client its session ended and it must initialize again.
+  const sendSessionNotFound = (res: http.ServerResponse) => sendJsonRpcError(res, 404, 'Session not found');
+
+  const warnUntrackedHandlers = (() => {
+    let warned = false;
+    return () => {
+      if (warned) return;
+      warned = true;
+      console.error('[launchHTTPServer] Cannot track request handlers on this server; sessions may be closed while a handler still runs after its client disconnected.');
+    };
+  })();
   
   // Create HTTP server
   const server = http.createServer(async (req, res) => {
     // Handle requests to the root URL
     if (req.url === '/' || req.url === '/mcp') {
+      const refusal = checkRequestOrigin(req.headers, network.originPolicy);
+      if (refusal) {
+        if (SettingsManager.globalDebugState) {
+          console.error(`[launchHTTPServer] Refused request: ${refusal}`);
+        }
+        sendJsonRpcError(res, 403, `Forbidden: ${refusal}`);
+        return;
+      }
+
       const statelessHeader = req.headers['x-mcp-stateless'];
       if (typeof statelessHeader === 'string' && statelessHeader.toLowerCase() === 'true') {
         if (!stateless) {
@@ -321,6 +425,19 @@ async function launchHTTPServer(
       
       // Handle different request methods
       if (req.method === 'POST') {
+        if (sessionId) {
+          await waitUntilUnclaimed(sessionId);
+          // The client may have gone away while waiting.
+          if (res.destroyed) return;
+          if (!transports[sessionId]) {
+            sendSessionNotFound(res);
+            return;
+          }
+          // Before reading the body, so the session cannot be closed while it uploads.
+          activity.beginRequest(sessionId, res);
+        }
+        let reservation: Reservation | null = null;
+        let reservationSettled = false;
         try {
           const bodyBuffer = await readHttpBody(req, res, bodyLimit);
           if (bodyBuffer === null) return;
@@ -338,13 +455,19 @@ async function launchHTTPServer(
           
           let transport: StreamableHTTPServerTransport;
           
-          if (sessionId && transports[sessionId]) {
+          if (sessionId) {
+            if (!transports[sessionId]) {
+              // Closed (e.g. by a DELETE) while the body was arriving.
+              sendSessionNotFound(res);
+              return;
+            }
             // Reuse existing transport for the session
             const verbose = SettingsManager.globalDebugState;
             if (verbose) {
               console.error('[launchHTTPServer] Verbose: Reusing existing transport for session:', sessionLogLabel(sessionId));
             }
             transport = transports[sessionId];
+            serverModule.sessionManager.touchSession?.(sessionId);
 
             // Initialize settings from headers
             if (!serverModule.settingsManager) {
@@ -359,7 +482,14 @@ async function launchHTTPServer(
               console.error('[launchHTTPServer] Verbose: Creating settings from headers for existing session');
             }
             serverModule.settingsManager.createFromHeaders(envHeaders, sessionId);
-          } else if (!sessionId && body && body.method === 'initialize') {
+          } else if (body && body.method === 'initialize') {
+            reservation = reserveSessionSlot();
+            if (!reservation) {
+              res.setHeader('Retry-After', '1');
+              sendJsonRpcError(res, 503, `Too many sessions: all ${maxSessions} are busy`);
+              return;
+            }
+            const admission = reservation;
             // New initialization request
             transport = new StreamableHTTPServerTransport({
               sessionIdGenerator: () => randomUUID(),
@@ -370,6 +500,12 @@ async function launchHTTPServer(
                 }
                 // Store the transport by session ID
                 transports[sid] = transport;
+                if (!reservationSettled) {
+                  reservationSettled = true;
+                  admitSession(admission);
+                }
+                activity.register(sid);
+                activity.beginRequest(sid, res);
 
                 if (verbose) {
                   console.error('[launchHTTPServer] Verbose: Converting headers for new session');
@@ -410,6 +546,8 @@ async function launchHTTPServer(
               const sid = (transport as any).sessionId;
               if (sid) {
                 delete transports[sid];
+                activity.forget(sid);
+                claimed.delete(sid);
 
                 // Clean up per-session server instance if exists
                 if (serverInstances[sid]) {
@@ -464,6 +602,10 @@ async function launchHTTPServer(
               console.error('Warning: Using shared server instance. Consider providing createServerInstance for better multi-user support.');
             }
 
+            if (!trackRequestHandlers(serverToConnect, (sid) => (sid ? activity.begin(sid) : () => {}))) {
+              warnUntrackedHandlers();
+            }
+
             // Connect to the MCP server - only needed for new transports
             await serverToConnect.connect(transport)
               .catch((error: Error) => {
@@ -496,22 +638,40 @@ async function launchHTTPServer(
             },
             id: null,
           }));
+        } finally {
+          // The initialize was rejected before creating a session: release its claims.
+          if (reservation && !reservationSettled) {
+            reservationSettled = true;
+            reservation.settle();
+          }
         }
       } else if (req.method === 'GET') {
         // GET requests for HTTP streaming
-        if (!sessionId || !transports[sessionId]) {
+        if (!sessionId) {
           res.writeHead(400, { 'Content-Type': 'text/plain' });
-          res.end('Invalid or missing session ID');
+          res.end('Missing session ID');
+          return;
+        }
+        await waitUntilUnclaimed(sessionId);
+        if (res.destroyed) return;
+        if (!transports[sessionId]) {
+          sendSessionNotFound(res);
           return;
         }
         
         const transport = transports[sessionId];
+        activity.beginRequest(sessionId, res);
+        serverModule.sessionManager.touchSession?.(sessionId);
         await transport.handleRequest(req, res);
       } else if (req.method === 'DELETE') {
         // DELETE requests for session termination
-        if (!sessionId || !transports[sessionId]) {
+        if (!sessionId) {
           res.writeHead(400, { 'Content-Type': 'text/plain' });
-          res.end('Invalid or missing session ID');
+          res.end('Missing session ID');
+          return;
+        }
+        if (!transports[sessionId]) {
+          sendSessionNotFound(res);
           return;
         }
         
@@ -542,18 +702,43 @@ async function launchHTTPServer(
     }
   });
   
-  // Start HTTP server
-  server.listen(port, () => {
-    const address = server.address();
-    const listeningPort = address && typeof address === 'object' ? address.port : port;
-    console.error(`${config.name} running on HTTP transport at http://localhost:${listeningPort}. Version: ${serverModule.pkg.version}`);
-    console.error(`Transport type: HTTP, Transport-port: ${listeningPort}`);
+  // Start HTTP server; a bind failure (port in use, unavailable address) fails the launch.
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      server.off('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, network.host);
   });
+
+  const address = server.address();
+  const listeningPort = address && typeof address === 'object' ? address.port : port;
+  const where = network.host
+    ? `http://${network.host.includes(':') ? `[${network.host}]` : network.host}:${listeningPort}`
+    : `port ${listeningPort} on all network interfaces`;
+  console.error(`${config.name} running on HTTP transport at ${where}. Version: ${serverModule.pkg.version}`);
+  console.error(`Transport type: HTTP, Transport-port: ${listeningPort}`);
   
-  // Handle server errors
+  // Handle server errors after startup
   server.on('error', (err) => {
     console.error(`Server error: ${err.message}`);
   });
+
+  if (idleTimeoutMs > 0) {
+    const sweep = setInterval(() => {
+      for (const sid of activity.idle(idleTimeoutMs)) {
+        closeSession(sid, 'idle');
+      }
+    }, sweepIntervalMs(idleTimeoutMs));
+    sweep.unref();
+    server.on('close', () => clearInterval(sweep));
+  }
 }
 
 /**

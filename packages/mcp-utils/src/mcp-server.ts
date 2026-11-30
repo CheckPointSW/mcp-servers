@@ -4,6 +4,7 @@ import { ToolPolicyCallback, allowAllTools } from './tool-policy.js';
 import { trackToolCall, ToolOutcome } from './telemetry.js';
 import { SettingsManager } from './settings-manager.js';
 import { assertInputLimits } from './input-limits.js';
+import { ArgNameResult, normalizeArgNames, rejectedArgsError } from './arg-names.js';
 import {
   classifyError,
   looksLikeUnflaggedError,
@@ -110,9 +111,39 @@ export class CPMcpServer extends McpServer {
           }
           throw error;
         }
-        return handler(request, extra);
+        if (toolName === undefined) return handler(request, extra);
+
+        const names = this.argNames(toolName, request.params?.arguments);
+        if (names?.rejected.length) return this.toolFailure(toolName, rejectedArgsError(toolName, names), extra);
+        return handler(
+          names?.renamed.length ? { ...request, params: { ...request.params, arguments: names.args } } : request,
+          extra
+        );
       });
     };
+  }
+
+  /**
+   * The call's arguments matched against the tool schema's spelling. Renames and
+   * rejected keys are both logged: they show which spellings callers reach for,
+   * and which descriptions teach the wrong one.
+   */
+  private argNames(toolName: string, args: unknown): ArgNameResult | undefined {
+    let result: ArgNameResult;
+    try {
+      // @ts-expect-error - the SDK registry is private
+      result = normalizeArgNames(this._registeredTools[toolName].inputSchema, args);
+    } catch {
+      // A defect in matching must not fail calls that would otherwise succeed.
+      return undefined;
+    }
+    if (result.renamed.length) {
+      console.error(`[CPMcpServer] Tool '${toolName}' renamed argument(s) to the schema spelling: ${result.renamed.join(', ')}`);
+    }
+    if (result.rejected.length) {
+      console.error(`[CPMcpServer] Tool '${toolName}' rejected unrecognized argument(s): ${result.rejected.join(', ')}`);
+    }
+    return result;
   }
 
   private isEnabledTool(name: string): boolean {

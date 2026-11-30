@@ -1,6 +1,6 @@
 {
   "name": "@chkp/cpinfo-analysis-mcp",
-  "version": "1.4.5",
+  "version": "1.4.10",
   "description": "CPInfo analysis MCP server",
   "type": "module",
   "main": "dist/index.js",
