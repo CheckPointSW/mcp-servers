@@ -1,6 +1,6 @@
 {
   "name": "@chkp/quantum-infra",
-  "version": "1.11.5",
+  "version": "1.12.0",
   "description": "Shared infrastructure for Check Point Quantum Management MCP servers",
   "repository": {
     "type": "git",

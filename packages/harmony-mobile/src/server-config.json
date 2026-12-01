@@ -1,0 +1,39 @@
+{
+    "name": "harmony-mobile",
+    "description": "MCP server for Check Point Harmony Mobile",
+    "options": [
+        {
+            "flag": "--client-id <id>",
+            "description": "Infinity Portal API client ID",
+            "env": "MOBILE_CLIENT_ID",
+            "required": false,
+            "type": "string",
+            "help": "Create an account-level Infinity Portal API key (Global Settings > API Keys) for the Harmony Mobile service and enter its Client ID. Not needed when hosted behind the Infinity Portal MCP Gateway."
+        },
+        {
+            "flag": "--secret-key <key>",
+            "description": "Infinity Portal API secret key",
+            "env": "MOBILE_SECRET_KEY",
+            "required": false,
+            "type": "string",
+            "help": "Enter the Secret Key from the same Infinity Portal API key as the Client ID."
+        },
+        {
+            "flag": "--region <region>",
+            "description": "Infinity Portal account region",
+            "env": "MOBILE_REGION",
+            "required": false,
+            "type": "string",
+            "help": "Your Infinity Portal account region: Europe (EU), United States (US), Australia (AU), Canada (CA), United Kingdom (UK), India (IN), UAE (AE), or a full gateway URL (https://..., under checkpoint.com). Use the name or the code, e.g. Europe or EU; case-insensitive. Required when using the client ID and secret key; there is no default."
+        },
+        {
+            "flag": "--cloud-infra-token <token>",
+            "description": "Infinity Portal token (hosted use)",
+            "env": "CLOUD_INFRA_TOKEN",
+            "hidden": true,
+            "required": false,
+            "type": "string",
+            "help": "A ready Infinity Portal token. The hosting gateway normally sends it per call as the CLOUD-INFRA-TOKEN header."
+        }
+    ]
+}

@@ -40,7 +40,8 @@
     { "path": "./packages/cloudguard-waf" },
     { "path": "./packages/cloud-firewall" },
     { "path": "./packages/workforce-ai" },
-    { "path": "./packages/harmony-email" }
+    { "path": "./packages/harmony-email" },
+    { "path": "./packages/harmony-mobile" }
   ],
   "files": []
 }
