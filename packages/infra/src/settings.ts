@@ -6,7 +6,7 @@ import { getHeaderValue, SettingsManager } from '@chkp/mcp-utils';
 /**
  * Region type definition
  */
-export type Region = 'EU' | 'US' | 'AU' | 'IN' | 'AE' | 'CA' | 'JP' | 'DEV' |'STG' | 'LOCAL';
+export type Region = 'EU' | 'US' | 'AU' | 'IN' | 'AE' | 'CA' | 'UK' | 'JP' | 'DEV' |'STG' | 'LOCAL';
 
 /**
  * Infinity Portal gateway for each region. STG is listed before DEV and LOCAL,
@@ -19,6 +19,7 @@ const REGION_GATEWAYS: Record<Region, string> = {
   IN: 'https://cloudinfra-gw.in.portal.checkpoint.com',
   AE: 'https://cloudinfra-gw.ae.portal.checkpoint.com',
   CA: 'https://cloudinfra-gw.ca.portal.checkpoint.com',
+  UK: 'https://cloudinfra-gw.uk.portal.checkpoint.com',
   JP: 'https://cloudinfra-gw.jp.portal.checkpoint.com',
   STG: 'https://dev-cloudinfra-gw.kube1.iaas.checkpoint.com',
   DEV: 'https://dev-cloudinfra-gw.kube1.iaas.checkpoint.com',
