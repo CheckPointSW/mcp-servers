@@ -74,7 +74,7 @@ server.tool(
                 - appsec: Check Point WAF - Web Application Firewall and application security
 
                 Endpoint & Device Security:
-                - mobile: Harmony Mobile - Mobile device security and threat protection
+                - mobile: Mobile Security - Mobile device security and threat protection
                 - endpoint: Harmony Endpoint - Endpoint protection and threat prevention
                 - edr: Endpoint Detection and Response - Advanced endpoint threat detection and response
                 - xdr: Extended Detection and Response - Cross-platform threat detection and response

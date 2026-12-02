@@ -7,21 +7,21 @@ import {
 } from '@chkp/mcp-utils';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { HarmonyMobileAPIManager } from './api-manager.js';
+import { MobileSecurityAPIManager } from './api-manager.js';
 import { Settings } from './settings.js';
 import { registerTools } from './tools/register.js';
 import { toolDefs } from './tools/definitions.js';
 
 const { server, pkg } = createMcpServer(import.meta.url, {
     description:
-        'MCP server for Check Point Harmony Mobile: query devices, groups, policies, alerts, audit logs and CVE exposure (read-only)',
+        'MCP server for Check Point Mobile Security: query devices, groups, policies, alerts, audit logs and CVE exposure (read-only)',
 });
 
 const serverModule = createServerModule(
     server,
     Settings,
     pkg,
-    HarmonyMobileAPIManager
+    MobileSecurityAPIManager
 );
 
 registerTools(server, serverModule, toolDefs);

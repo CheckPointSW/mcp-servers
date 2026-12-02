@@ -1,6 +1,6 @@
 import type { ExternalTokenManager } from '@chkp/quantum-infra';
 
-/** Base path of the Harmony Mobile (SBM) service behind the cloudinfra gateway. */
+/** Base path of the Mobile Security (SBM) service behind the cloudinfra gateway. */
 export const SBM_BASE_PATH = '/app/SBM';
 
 /** Every call is bounded: a hung gateway must not pin a tool call open. */
@@ -22,14 +22,14 @@ const MAX_CLIENT_FACING_MESSAGE_CHARS = 500;
 
 /** Shown to the model on any authentication failure; contains no upstream text. */
 export const AUTH_FAILED_HINT =
-    'Authentication failed: verify that MOBILE_REGION matches the region of the account the API key was created in, and check the Client ID and Secret Key and that the key was created for the Harmony Mobile service.';
+    'Authentication failed: verify that MOBILE_REGION matches the region of the account the API key was created in, and check the Client ID and Secret Key and that the key was created for the Mobile Security service.';
 
 /** Same, for a forwarded portal token: the caller holds no key or region setting. */
 export const HOSTED_AUTH_FAILED_HINT =
-    'Authentication failed: the Infinity Portal session was rejected. Sign in to Infinity Portal again, and check that your account has access to Harmony Mobile in this region.';
+    'Authentication failed: the Infinity Portal session was rejected. Sign in to Infinity Portal again, and check that your account has access to Mobile Security in this region.';
 
 const HOSTED_ACCESS_DENIED_HINT =
-    'Access denied: your Infinity Portal account lacks permission for this data. Ask an administrator for a role that includes Harmony Mobile access.';
+    'Access denied: your Infinity Portal account lacks permission for this data. Ask an administrator for a role that includes Mobile Security access.';
 
 export type QueryValue = string | number | boolean | undefined;
 
@@ -70,7 +70,7 @@ export class SbmApiError extends Error {
         if (this.status === 403) {
             return forwardedToken
                 ? HOSTED_ACCESS_DENIED_HINT
-                : "Access denied: the API key lacks permission for this data. The key's role, chosen when it was created in Infinity Portal (Global Settings > API Keys), determines what it can read; create a key with a role that includes Harmony Mobile access.";
+                : "Access denied: the API key lacks permission for this data. The key's role, chosen when it was created in Infinity Portal (Global Settings > API Keys), determines what it can read; create a key with a role that includes Mobile Security access.";
         }
         if (this.status === 401) {
             return forwardedToken ? HOSTED_AUTH_FAILED_HINT : AUTH_FAILED_HINT;
@@ -122,7 +122,7 @@ function clientFacingMessage(
 }
 
 /**
- * Read-only HTTP client for the Harmony Mobile external API:
+ * Read-only HTTP client for the Mobile Security external API:
  *   https://<cloudinfra-gw>/app/SBM/external_api/...
  * The portal token goes unchanged as `Authorization: Bearer`.
  */
@@ -178,7 +178,7 @@ export class SbmClient {
             if (text) {
                 console.error(
                     JSON.stringify({
-                        audit: 'harmony-mobile',
+                        audit: 'mobile-security',
                         upstreamError: `GET ${path}`,
                         status: response.status,
                         bodyLength: text.length,
@@ -187,7 +187,7 @@ export class SbmClient {
             }
             throw new SbmApiError(
                 redactToken(
-                    `Harmony Mobile API GET ${path} failed: ${response.status} ${response.statusText}`.trim(),
+                    `Mobile Security API GET ${path} failed: ${response.status} ${response.statusText}`.trim(),
                     token
                 ),
                 response.status,
@@ -203,7 +203,7 @@ export class SbmClient {
             return JSON.parse(text) as unknown;
         } catch {
             throw new SbmContractError(
-                `Harmony Mobile API GET ${path} returned a non-JSON body (${response.status})`
+                `Mobile Security API GET ${path} returned a non-JSON body (${response.status})`
             );
         }
     }

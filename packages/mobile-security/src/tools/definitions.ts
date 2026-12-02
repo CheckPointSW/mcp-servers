@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { QueryValue } from '../clients/sbm.js';
 
 /**
- * The read-only Harmony Mobile tool table. Each tool is a GET against the
+ * The read-only Mobile Security tool table. Each tool is a GET against the
  * SBM external API; friendly argument names are mapped to the API's query
  * keys in `request`. Sensitive endpoints (MDM / connector settings,
  * registration details, mark-email-sent) and every write are deliberately
