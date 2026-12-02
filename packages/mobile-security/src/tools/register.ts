@@ -6,7 +6,7 @@ import {
     classifyHttpStatus,
 } from '@chkp/mcp-utils';
 import type { CPMcpServer, ServerModule } from '@chkp/mcp-utils';
-import type { HarmonyMobileAPIManager } from '../api-manager.js';
+import type { MobileSecurityAPIManager } from '../api-manager.js';
 import {
     assertBackendCredentials,
     MissingCredentialsError,
@@ -65,7 +65,7 @@ export async function runTool(
         const api = SessionContext.getAPIManager(
             serverModule,
             extra
-        ) as HarmonyMobileAPIManager;
+        ) as MobileSecurityAPIManager;
         const { path, query } = def.request(args);
         const raw = await api.sbm.get(path, query);
         result = textResult(
@@ -77,7 +77,7 @@ export async function runTool(
         // text we authored or the backend's correctable validation message.
         console.error(
             JSON.stringify({
-                audit: 'harmony-mobile',
+                audit: 'mobile-security',
                 tool: def.name,
                 error: (error as Error).message,
             })
@@ -121,7 +121,7 @@ export async function runTool(
     }
     console.error(
         JSON.stringify({
-            audit: 'harmony-mobile',
+            audit: 'mobile-security',
             tool: def.name,
             decision,
             ms: Date.now() - started,

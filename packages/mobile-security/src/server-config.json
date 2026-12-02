@@ -1,6 +1,6 @@
 {
-    "name": "harmony-mobile",
-    "description": "MCP server for Check Point Harmony Mobile",
+    "name": "mobile-security",
+    "description": "MCP server for Check Point Mobile Security",
     "options": [
         {
             "flag": "--client-id <id>",
@@ -8,7 +8,7 @@
             "env": "MOBILE_CLIENT_ID",
             "required": false,
             "type": "string",
-            "help": "Create an account-level Infinity Portal API key (Global Settings > API Keys) for the Harmony Mobile service and enter its Client ID. Not needed when hosted behind the Infinity Portal MCP Gateway."
+            "help": "Create an account-level Infinity Portal API key (Global Settings > API Keys) for the Mobile Security service and enter its Client ID. Not needed when hosted behind the Infinity Portal MCP Gateway."
         },
         {
             "flag": "--secret-key <key>",

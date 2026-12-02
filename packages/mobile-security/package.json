@@ -1,24 +1,23 @@
 {
-  "name": "@chkp/harmony-mobile-mcp",
+  "name": "@chkp/mobile-security-mcp",
   "version": "0.1.1",
-  "description": "MCP server for Check Point Harmony Mobile - query devices, groups, policies, alerts, audit logs and CVE exposure from the Mobile Security dashboard",
+  "description": "MCP server for Check Point Mobile Security - query devices, groups, policies, alerts, audit logs and CVE exposure from the Mobile Security dashboard",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "harmony-mobile-mcp": "./dist/index.js"
+    "mobile-security-mcp": "./dist/index.js"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/CheckPointSW/mcp-servers.git",
-    "directory": "packages/harmony-mobile"
+    "directory": "packages/mobile-security"
   },
   "keywords": [
     "checkpoint",
     "mcp",
     "model-context-protocol",
     "harmony",
-    "harmony-mobile",
     "mobile-security"
   ],
   "license": "MIT",

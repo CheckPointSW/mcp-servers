@@ -22,8 +22,8 @@ export function buildTokenManager(
 }
 
 /** Facade over the backend clients, sharing one token manager. */
-export class HarmonyMobileAPIManager {
-    /** Harmony Mobile (SBM) external API. */
+export class MobileSecurityAPIManager {
+    /** Mobile Security (SBM) external API. */
     readonly sbm: SbmClient;
 
     constructor(settings: Settings) {
@@ -33,7 +33,7 @@ export class HarmonyMobileAPIManager {
         );
     }
 
-    static create(settings: Settings): HarmonyMobileAPIManager {
-        return new HarmonyMobileAPIManager(settings);
+    static create(settings: Settings): MobileSecurityAPIManager {
+        return new MobileSecurityAPIManager(settings);
     }
 }

@@ -45,7 +45,7 @@ export function tokenMintAuthFailureText(toolName: string): string {
 }
 
 /**
- * For a region where Harmony Mobile is not yet deployed: the authored message
+ * For a region where Mobile Security is not yet deployed: the authored message
  * when the failure looks like "nothing is there" (network/DNS/connect error or
  * a 404/502/503 from the gateway). Undefined for any other failure.
  */
@@ -65,7 +65,7 @@ export function regionNotAvailableText(
         MOBILE_REGION_NAMES[region as MobileRegion] ??
         OTHER_REGION_NAMES[region] ??
         region;
-    return `${toolName} failed: Harmony Mobile is not yet available in region ${name}. Choose another region, or set MOBILE_REGION to a full gateway URL if instructed by Check Point.`;
+    return `${toolName} failed: Mobile Security is not yet available in region ${name}. Choose another region, or set MOBILE_REGION to a full gateway URL if instructed by Check Point.`;
 }
 
 /**

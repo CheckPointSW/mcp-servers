@@ -1,12 +1,12 @@
-# Check Point Harmony Mobile MCP
+# Check Point Mobile Security MCP
 
-Query your Check Point Harmony Mobile (Mobile Security) dashboard from your MCP client. All tools are read-only; the Harmony Mobile backend enforces what your API key's role may read.
+Query your Check Point Mobile Security dashboard from your MCP client. All tools are read-only; the Mobile Security backend enforces what your API key's role may read.
 
 ## What is MCP?
 
-The Model Context Protocol (MCP) lets AI clients discover and call tools. This server connects them to the Harmony Mobile External API using your Infinity Portal API key or, when hosted behind the Infinity Portal MCP Gateway, your portal token.
+The Model Context Protocol (MCP) lets AI clients discover and call tools. This server connects them to the Mobile Security External API using your Infinity Portal API key or, when hosted behind the Infinity Portal MCP Gateway, your portal token.
 
-## Why MCP for Harmony Mobile?
+## Why MCP for Mobile Security?
 
 Use natural-language requests to inspect devices, risk, alerts, policies and audit events without opening the dashboard. Results are compact and paginated so they fit the model's context.
 
@@ -46,7 +46,7 @@ Lists affected OS versions, their CVEs and devices.
 Create the API key first:
 
 1. In Infinity Portal go to **Global Settings > API Keys** and create a new **account** key (user-level keys are not supported).
-2. Select the service **Harmony Mobile** and a role with the access you need. The role decides which data the tools can read; a 403 means the key's role lacks permission.
+2. Select the service **Mobile Security** and a role with the access you need. The role decides which data the tools can read; a 403 means the key's role lacks permission.
 3. Copy the **Client ID** and **Secret Key** before closing the dialog. The Secret Key is shown only once.
 
 | Setting | Environment variable | CLI flag | Default |
@@ -68,7 +68,7 @@ Create the API key first:
   | India | `India` | `IN` |
   | UAE | `UAE` | `AE` |
 
-  IN and AE are not available yet. A call in those regions that fails with a network error or a 404, 502 or 503 reports that Harmony Mobile is not yet available there.
+  IN and AE are not available yet. A call in those regions that fails with a network error or a 404, 502 or 503 reports that Mobile Security is not yet available there.
 - **Gateway URL:** `MOBILE_REGION` also accepts a full gateway URL (`https://...`) for a region that is not in the list, when instructed by Check Point. It must use HTTPS under `checkpoint.com` because your token is sent to that host. A URL is accepted from the launch environment or arguments only, not from a request header.
 - **Authentication:** The server exchanges the Client ID and Secret Key for a bearer token with `POST {gateway}/auth/external`, caches it and refreshes it when it expires. It sends the token as `Authorization: Bearer` to `{gateway}/app/SBM/external_api/...`.
 - **Hosted token:** Behind the Infinity Portal MCP Gateway, the caller's portal token is forwarded on each tool call as `CLOUD-INFRA-TOKEN` and sent unchanged. It takes precedence over configured keys and is not refreshed by this server. A region is still required: in Check Point hosting it comes from the pod's own gateway (including STG), otherwise from `MOBILE_REGION`. If the pod's gateway is not a known Infinity Portal gateway, calls fail with a "region required" error rather than using another region.
@@ -79,7 +79,7 @@ Create the API key first:
 
 - Node.js 20 or later; check your installation with `node --version`.
 - An MCP client. Configuration examples below cover Claude Desktop, VS Code, Cursor and Windsurf.
-- An Infinity Portal account API key for Harmony Mobile (see [Configuration](#configuration)). Hosted clients can use the portal token supplied by their platform.
+- An Infinity Portal account API key for Mobile Security (see [Configuration](#configuration)). Hosted clients can use the portal token supplied by their platform.
 
 Replace `VERSION` in the examples with the published package version approved for your environment. Store credentials in your client configuration or credential store; keep them out of the conversation and source control.
 
@@ -97,9 +97,9 @@ Merge the following server entry into your existing `mcpServers` object, preserv
 ```json
 {
   "mcpServers": {
-    "harmony-mobile": {
+    "mobile-security": {
       "command": "npx",
-      "args": ["-y", "@chkp/harmony-mobile-mcp@VERSION"],
+      "args": ["-y", "@chkp/mobile-security-mcp@VERSION"],
       "env": {
         "MOBILE_CLIENT_ID": "YOUR_CLIENT_ID",
         "MOBILE_SECRET_KEY": "YOUR_SECRET_KEY",
@@ -110,7 +110,7 @@ Merge the following server entry into your existing `mcpServers` object, preserv
 }
 ```
 
-Save the file, fully quit and reopen Claude Desktop, then ask **"List my Harmony Mobile devices."** to verify the connection.
+Save the file, fully quit and reopen Claude Desktop, then ask **"List my Mobile Security devices."** to verify the connection.
 
 ### VS Code
 
@@ -119,14 +119,14 @@ Merge the `inputs` entries and server entry below into your workspace's `.vscode
 ```json
 {
   "inputs": [
-    { "type": "promptString", "id": "mobile-client-id", "description": "Harmony Mobile Client ID", "password": true },
-    { "type": "promptString", "id": "mobile-secret-key", "description": "Harmony Mobile Secret Key", "password": true }
+    { "type": "promptString", "id": "mobile-client-id", "description": "Mobile Security Client ID", "password": true },
+    { "type": "promptString", "id": "mobile-secret-key", "description": "Mobile Security Secret Key", "password": true }
   ],
   "servers": {
-    "harmony-mobile": {
+    "mobile-security": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@chkp/harmony-mobile-mcp@VERSION"],
+      "args": ["-y", "@chkp/mobile-security-mcp@VERSION"],
       "env": {
         "MOBILE_CLIENT_ID": "${input:mobile-client-id}",
         "MOBILE_SECRET_KEY": "${input:mobile-secret-key}",
@@ -168,7 +168,7 @@ Deliberately not exposed: every write (POST/PATCH/DELETE), MDM and connector set
 
 Stdio is the default. Shared HTTP access must use an authenticated TLS gateway or reverse proxy; the local HTTP server provides neither. Keep its port private: any client reaching it can establish a session. By default the server listens on all network interfaces; set `MCP_TRANSPORT_HOST=127.0.0.1` when the proxy runs on the same host.
 
-From `packages/harmony-mobile` after a [source build](#development):
+From `packages/mobile-security` after a [source build](#development):
 
 ```bash
 MCP_TRANSPORT_TYPE=http MCP_TRANSPORT_PORT=3000 node dist/index.js
@@ -195,12 +195,12 @@ Prerequisites: Node.js 20+ and npm. From the repository root:
 npm ci
 npm run build --workspace @chkp/mcp-utils
 npm run build --workspace @chkp/quantum-infra
-npm run build --workspace @chkp/harmony-mobile-mcp
-npm run lint --workspace @chkp/harmony-mobile-mcp
-npm test --workspace @chkp/harmony-mobile-mcp
+npm run build --workspace @chkp/mobile-security-mcp
+npm run lint --workspace @chkp/mobile-security-mcp
+npm test --workspace @chkp/mobile-security-mcp
 ```
 
-For a local client, keep its credential `env` block and replace the launch command with `"command": "node"` and `"args": ["/absolute/path/to/mcp-servers/packages/harmony-mobile/dist/index.js"]`. Rebuild and reconnect after changes.
+For a local client, keep its credential `env` block and replace the launch command with `"command": "node"` and `"args": ["/absolute/path/to/mcp-servers/packages/mobile-security/dist/index.js"]`. Rebuild and reconnect after changes.
 
 ## ⚠️ Security Notice
 

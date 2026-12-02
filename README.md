@@ -41,7 +41,7 @@ This monorepo is organized with each Check Point security domain as a separate M
   - **`/workforce-ai`** - Workforce AI MCP server for AI & Browse policy security management for AI Access, Chats, Agents and Secure Browsing, plus deployment and user visibility
   - **`/cloud-firewall`** - MCP server for Check Point Cloud Firewall management
   - **`/harmony-email`** - Email Security MCP server for investigating email security events, entities and restore requests
-  - **`/harmony-mobile`** - Harmony Mobile MCP server for querying devices, groups, policies, alerts, audit logs and CVE exposure (read-only)
+  - **`/mobile-security`** - Mobile Security MCP server for querying devices, groups, policies, alerts, audit logs and CVE exposure (read-only)
 
 ## Available MCP Servers
 
@@ -69,7 +69,7 @@ The following MCP servers are available in this repository:
 | [Workforce AI](./packages/workforce-ai/) | `@chkp/workforce-ai-mcp` | Query and manage AI & Browse security policy - AI Access, Chats, Agents, and Secure Browsing - plus deployment and user visibility |
 | [Cloud Firewall](./packages/cloud-firewall/) | `@chkp/cloud-firewall-mcp` | Inspect Cloud Firewall deployments, gateways and traffic, and create AWS, Azure and GCP deployments with preview and explicit approval |
 | [Email Security](./packages/harmony-email/) | `@chkp/harmony-email-mcp` | Investigate email security activity - query and summarize events and entities, inspect a single message end to end, manage restore requests, and quarantine or restore email |
-| [Harmony Mobile](./packages/harmony-mobile/) | `@chkp/harmony-mobile-mcp` | Query Harmony Mobile devices, groups, policies, alerts, audit logs and CVE exposure (read-only) |
+| [Mobile Security](./packages/mobile-security/) | `@chkp/mobile-security-mcp` | Query Mobile Security devices, groups, policies, alerts, audit logs and CVE exposure (read-only) |
 
 
 ## Example: Setting Up an MCP Server

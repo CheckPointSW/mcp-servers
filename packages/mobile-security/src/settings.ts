@@ -6,19 +6,19 @@ import {
 } from '@chkp/quantum-infra';
 
 /**
- * Settings for the Harmony Mobile MCP server.
+ * Settings for the Mobile Security MCP server.
  *
  * Hosted (Infinity Portal MCP Gateway): the gateway forwards the caller's
  * portal token on every tools/call as CLOUD-INFRA-TOKEN; it is sent unchanged
  * to the SBM external API behind the same gateway.
  * Local (stdio, primary): an account-level Infinity Portal API key (service
- * Harmony Mobile) - client id + secret key - is exchanged for a token by the
+ * Mobile Security) - client id + secret key - is exchanged for a token by the
  * infra ExternalTokenManager (POST {gateway}/auth/external). The key's role
  * decides the API permissions.
  */
 
 /**
- * Region codes Harmony Mobile accepts. Each is one of the infra region codes
+ * Region codes Mobile Security accepts. Each is one of the infra region codes
  * (`Region`), whose gateway the infra Settings resolves, so no gateway table
  * is kept here. These are the customer regions shown in messages and docs.
  */
@@ -54,7 +54,7 @@ export const OTHER_REGION_NAMES: Readonly<Record<string, string>> =
     Object.freeze({ JP: 'Japan' });
 
 /**
- * Regions where Harmony Mobile is not yet deployed. Maintainers: remove a code
+ * Regions where Mobile Security is not yet deployed. Maintainers: remove a code
  * here once the service is deployed there (the published Swagger lists only
  * EU, US, AU, CA and UK; IN and AE are to be confirmed with the Mobile team).
  * JP is an infra region, so a JP pod can resolve to it, but it is not a
